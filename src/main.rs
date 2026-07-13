@@ -36,9 +36,9 @@ fn history_path() -> PathBuf {
     p
 }
 
-fn load_history() -> Vec<HistoryEntry> {
-    std::fs::read_to_string(history_path())
-        .unwrap_or_default()
+// Pure parse of the tab-delimited, newline-separated history format.
+fn parse_history(content: &str) -> Vec<HistoryEntry> {
+    content
         .lines()
         .filter_map(|line| {
             let mut parts = line.splitn(3, '\t');
@@ -52,12 +52,9 @@ fn load_history() -> Vec<HistoryEntry> {
         .collect()
 }
 
-fn save_history(history: &[HistoryEntry]) -> Result<(), std::io::Error> {
-    let path = history_path();
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;  // FIX: propagate instead of .ok()
-    }
-    let content = history
+// Pure serialization; strips control chars that would corrupt the format.
+fn serialize_history(history: &[HistoryEntry]) -> String {
+    history
         .iter()
         .map(|e| {
             // FIX: strip control chars that would corrupt the tab-delimited format
@@ -67,14 +64,30 @@ fn save_history(history: &[HistoryEntry]) -> Result<(), std::io::Error> {
             format!("{}\t{}\t{}", r, l, o)
         })
         .collect::<Vec<_>>()
-        .join("\n");
-    std::fs::write(path, content)  // FIX: propagate instead of .ok()
+        .join("\n")
 }
 
-fn push_history(history: &mut Vec<HistoryEntry>, entry: HistoryEntry) -> Result<(), std::io::Error> {
+// Pure in-memory update: dedup by (remote, local), most-recent-first, capped.
+fn apply_push(history: &mut Vec<HistoryEntry>, entry: HistoryEntry) {
     history.retain(|e| e.remote != entry.remote || e.local != entry.local);
     history.insert(0, entry);
     history.truncate(MAX_HISTORY);
+}
+
+fn load_history() -> Vec<HistoryEntry> {
+    parse_history(&std::fs::read_to_string(history_path()).unwrap_or_default())
+}
+
+fn save_history(history: &[HistoryEntry]) -> Result<(), std::io::Error> {
+    let path = history_path();
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;  // FIX: propagate instead of .ok()
+    }
+    std::fs::write(path, serialize_history(history))  // FIX: propagate instead of .ok()
+}
+
+fn push_history(history: &mut Vec<HistoryEntry>, entry: HistoryEntry) -> Result<(), std::io::Error> {
+    apply_push(history, entry);
     save_history(history)
 }
 
@@ -470,3 +483,7 @@ fn build_ui(app: &Application) {
 
     window.present();
 }
+
+#[cfg(test)]
+mod tests;
+
