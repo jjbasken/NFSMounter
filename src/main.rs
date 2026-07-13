@@ -94,6 +94,18 @@ fn rebuild_combo(combo: &ComboBoxText, history: &[HistoryEntry]) {
 
 // ── backend ───────────────────────────────────────────────────────────────────
 
+fn expand_tilde(path: &str) -> String {
+    if path == "~" {
+        return std::env::var("HOME").unwrap_or_else(|_| path.to_string());
+    }
+    if let Some(rest) = path.strip_prefix("~/") {
+        if let Ok(home) = std::env::var("HOME") {
+            return format!("{}/{}", home, rest);
+        }
+    }
+    path.to_string()
+}
+
 // /proc/mounts encodes spaces and special chars as \NNN octal sequences.
 fn decode_proc_path(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -151,12 +163,12 @@ fn do_mount(remote: String, local: String, options: String) -> Result<(), String
         args.extend(["-o".to_string(), opts]);
     }
     args.push(remote.trim().to_string());
-    args.push(local.trim().to_string());
+    args.push(expand_tilde(local.trim()));
     run_privileged(args)
 }
 
 fn do_umount(local: String) -> Result<(), String> {
-    run_privileged(vec!["umount".to_string(), local.trim().to_string()])
+    run_privileged(vec!["umount".to_string(), expand_tilde(local.trim())])
 }
 
 fn run_privileged(args: Vec<String>) -> Result<(), String> {
@@ -191,12 +203,12 @@ fn escape_markup(s: &str) -> String {
 
 fn refresh_status(local_entry: &Entry, status_label: &Label) {
     let text = local_entry.text();
-    let mp = text.trim();
+    let mp = expand_tilde(text.trim());
     if mp.is_empty() {
         status_label.set_markup("<span color='gray'>● enter a mount point above</span>");
     } else {
         // FIX: handle None (unreadable /proc/mounts) as a distinct "unknown" state
-        match is_mounted(mp) {
+        match is_mounted(&mp) {
             Some(true)  => status_label.set_markup("<span color='#2ec27e' weight='bold'>● Mounted</span>"),
             Some(false) => status_label.set_markup("<span color='#e01b24'>● Not mounted</span>"),
             None        => status_label.set_markup("<span color='gray'>● status unknown</span>"),
