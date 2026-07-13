@@ -160,11 +160,21 @@ fn do_umount(local: String) -> Result<(), String> {
 }
 
 fn run_privileged(args: Vec<String>) -> Result<(), String> {
-    // FIX: absolute path avoids PATH hijacking and polkit action mismatch
-    let out = std::process::Command::new("/usr/bin/pkexec")
-        .args(&args)
+    // Inside a Flatpak sandbox pkexec can't reach host binaries directly;
+    // use flatpak-spawn --host to run the command on the host system instead.
+    let (cmd, full_args): (&str, Vec<String>) = if std::env::var_os("FLATPAK_ID").is_some() {
+        let mut a = vec!["--host".to_string(), "/usr/bin/pkexec".to_string()];
+        a.extend(args);
+        ("/usr/bin/flatpak-spawn", a)
+    } else {
+        // FIX: absolute path avoids PATH hijacking and polkit action mismatch
+        ("/usr/bin/pkexec", args)
+    };
+
+    let out = std::process::Command::new(cmd)
+        .args(&full_args)
         .output()
-        .map_err(|e| format!("Failed to launch pkexec: {e}"))?;
+        .map_err(|e| format!("Failed to launch {}: {e}", cmd.rsplit('/').next().unwrap_or(cmd)))?;
     if out.status.success() {
         return Ok(());
     }

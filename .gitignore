@@ -1,1 +1,4 @@
 /target
+/packaging/build-dir/
+/packaging/vendor/
+/packaging/.flatpak-builder/

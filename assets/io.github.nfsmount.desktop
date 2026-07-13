@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.1
+Type=Application
+Name=NFS Mount Manager
+GenericName=Network Filesystem Manager
+Comment=Mount and unmount NFS shares
+Exec=nfs-mount
+Icon=io.github.nfsmount
+Terminal=false
+Categories=System;Network;
+Keywords=NFS;mount;unmount;network;filesystem;share;
+StartupNotify=true
+StartupWMClass=io.github.nfsmount
